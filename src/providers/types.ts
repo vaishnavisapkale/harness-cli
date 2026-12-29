@@ -1,6 +1,14 @@
 export interface ToolCall{
+    id?: string, // set by the agent when the provider has none (Gemini)
     name:string,
     args: Record<string, any>
+}
+
+// The provider's own version of an assistant turn (with its reasoning), replayed
+// unchanged while the same model is in use. Any edit to the history must remove it.
+export interface RawTurn{
+    model: string,
+    items: any[]
 }
 
 export interface NeutralMessage{
@@ -8,6 +16,8 @@ export interface NeutralMessage{
    text?: string;
    toolCalls? : ToolCall[];
    toolName? : string;
+   toolCallId?: string;
+   raw?: RawTurn;
    toolResult?: any;
 }
 export interface GenerateInput{
@@ -21,6 +31,7 @@ export interface GenerateInput{
 export interface GenerateResult{
     text: string,
     toolCalls: ToolCall[];
+    raw?: RawTurn;
 }
 
 export interface Provider{

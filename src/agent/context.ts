@@ -96,7 +96,9 @@ export async function manageContext(
     if (split <= pinned) return;
 
 
-    const compacted = compactOldToolOutputs(history, split, maxToolResultChars);
+    // Providers reject saved reasoning once the history before it changes, so drop it all here.
+    const compacted = compactOldToolOutputs(history, split, maxToolResultChars)
+        .map(({ raw, ...m }) => m);
     history.splice(0, history.length, ...compacted); 
     if (estimateTokens(history) <= budget) return;
 

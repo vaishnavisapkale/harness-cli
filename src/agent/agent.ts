@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { runTool, tools } from "../tools";
 import { resolveSession } from "./resolve";
 import { getProvider } from "../providers";
@@ -37,8 +38,10 @@ function isDangerousCommand(cmd: string): boolean {
 
 export const BASE_SYSTEM_INSTRUCTION = `You are a coding agent working directly in a real terminal. Your job is to FULLY complete the user's task using tools — not by describing what to do.
 
+NOT EVERY MESSAGE IS A TASK. For greetings ("hello"), thanks, small talk, or general questions you can answer from knowledge, just reply in a sentence or two and call NO tools. The tool and workflow rules below apply only when the user asks for something that involves their files or machine.
+
 Tools:
-- bash(command): run ANY shell command — ls, find, grep, cat, git, rm, mv, mkdir, run tests, install deps, build, run programs. Use this constantly.
+- bash(command): run ANY shell command — ls, find, grep, cat, git, rm, mv, mkdir, run tests, install deps, build, run programs.
 - read_file(path), list_file(path), file_exists(path): inspect files.
 - write_file(path, content): create or overwrite a file.
 - edit_file(path, old_str, new_str): replace a unique exact string in an existing file.
@@ -95,7 +98,7 @@ export async function runAgent(
     });
     while (steps < MAX_STEPS) {
         steps++;
-        const { text, toolCalls } = await llm.generate({
+        const { text, toolCalls, raw } = await llm.generate({
             model,
             apiKey,
             system: BASE_SYSTEM_INSTRUCTION,
@@ -104,13 +107,14 @@ export async function runAgent(
         });
 
         if (toolCalls.length === 0) {
-            history.push({ role: "assistant", text });
+            history.push({ role: "assistant", text, raw });
             onEvent({ type: "done", text });
             return text;
         }
 
         if (text) onEvent({ type: "text", text });
-        history.push({ role: "assistant", text, toolCalls });
+        for (const call of toolCalls) call.id ??= `call_${randomUUID()}`;
+        history.push({ role: "assistant", text, toolCalls, raw });
 
         for (const call of toolCalls) {
             onEvent({ type: "tool_call", name: call.name, args: call.args });
@@ -122,7 +126,7 @@ export async function runAgent(
                 if (!approved) {
                     const denied = "Denied by user. Command was NOT run. Do not retry it; continue with the rest of the task or stop.";
                     onEvent({ type: "tool_result", name: call.name, result: denied });
-                    history.push({ role: "tool", toolName: call.name, toolResult: denied });
+                    history.push({ role: "tool", toolName: call.name, toolCallId: call.id, toolResult: denied });
                     continue;
                 }
             }
@@ -131,7 +135,7 @@ export async function runAgent(
                 ? `User answered: ${await askUser(String(call.args?.question ?? ""))}`
                 : await runTool(call.name, call.args);
             onEvent({ type: "tool_result", name: call.name, result });
-            history.push({ role: "tool", toolName: call.name, toolResult: result });
+            history.push({ role: "tool", toolName: call.name, toolCallId: call.id, toolResult: result });
         }
     }
 

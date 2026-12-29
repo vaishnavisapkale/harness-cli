@@ -3,7 +3,7 @@ import { load_config, save_config } from '../config/config';
 
 export const logoutCommand = new Command("logout")
     .description('Lets user logout from the provider')
-    .requiredOption('-p, --provider <providerName>', 'Name of the provider (gemini, claude etc)', '')
+    .requiredOption('-p, --provider <providerName>', 'Name of the provider (gemini, openai, anthropic)', '')
     .action((options) => {
         const config = load_config();
         if(!options.provider){

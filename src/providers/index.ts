@@ -1,8 +1,12 @@
 import { Provider } from "./types";
 import { geminiProvider } from "./gemini";
+import { openaiProvider } from "./openai";
+import { anthropicProvider } from "./anthropic";
 
 const registry: Record<string, Provider> = {
   gemini: geminiProvider,
+  openai: openaiProvider,
+  anthropic: anthropicProvider,
 };
 
 export function getProvider(name: string): Provider {

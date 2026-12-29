@@ -1,4 +1,4 @@
-import { FunctionResponse, GoogleGenAI } from "@google/genai";
+import { Content, GoogleGenAI, Part } from "@google/genai";
 import { Provider, GenerateInput, GenerateResult, NeutralMessage } from "./types";
 
 
@@ -36,52 +36,42 @@ async function withRetryy<T>(fn: () => Promise<T>, tries = 5): Promise<T> {
     throw lastErr;
 }
 
-function toGeminiContents(message: NeutralMessage[]) {
-    return message
-        .map((m) => {
-            if (m.role == "tool") {
-                return {
-                    role: "user",
-                    parts: [{
-                        functionResponse: {
-                            name: m.toolName,
-                            response:
-                                { result: m.toolResult ?? "" },
+// Gemini signs its tool calls and rejects unsigned ones. This value marks calls that
+// came from another model, which have no Gemini signature.
+const UNSIGNED = "skip_thought_signature_validator";
 
-                        }
-                    }]
-                }
-            }
-            if (m.role == "assistant") {
-                const parts: any[] = [];
-                if (m.text) {
-                    parts.push({ text: m.text })
-                }
-                for (const c of m.toolCalls ?? []) {
-                    parts.push({
-                        functionCall: {
-                            name: c.name,
-                            args: c.args
-                        }
-                    });
-                }
-                return {
-                    role: "model",
-                    parts
-                };
-            }
-            if (m.role == "user") {
-                return {
-                    role: "user",
-                    parts: [{
-                        text: m.text ?? ""
-                    }]
-                }
-            }
+function toGeminiContents(messages: NeutralMessage[], model: string): Content[] {
+    const out: Content[] = [];
+    let results: Part[] | null = null; // open user turn collecting tool results
 
-            return undefined;
-        })
-        .filter((content): content is any => content !== undefined)
+    for (const m of messages) {
+        if (m.role === "tool") {
+            // Results of parallel calls go back together in one turn.
+            if (!results) {
+                results = [];
+                out.push({ role: "user", parts: results });
+            }
+            results.push({ functionResponse: { name: m.toolName, response: { result: m.toolResult ?? "" } } });
+            continue;
+        }
+        results = null;
+
+        if (m.role === "user") {
+            out.push({ role: "user", parts: [{ text: m.text ?? "" }] });
+            continue;
+        }
+
+        // Replay Gemini's own turns unchanged so their signatures stay attached.
+        const parts: Part[] = m.raw?.model === model ? m.raw.items : [
+            ...(m.text ? [{ text: m.text }] : []),
+            ...(m.toolCalls ?? []).map((c) => ({
+                functionCall: { name: c.name, args: c.args },
+                thoughtSignature: UNSIGNED,
+            })),
+        ];
+        if (parts.length) out.push({ role: "model", parts });
+    }
+    return out;
 }
 
 export const geminiProvider: Provider = {
@@ -92,17 +82,20 @@ export const geminiProvider: Provider = {
         const response = await withRetry(() =>
             client.models.generateContent({
                 model,
-                contents: toGeminiContents(messages),
-                config: { systemInstruction: system, tools: [{ functionDeclarations: tools }] },
+                contents: toGeminiContents(messages, model),
+                config: {
+                    systemInstruction: system,
+                    ...(tools.length && { tools: [{ functionDeclarations: tools }] }),
+                },
             })
         );
         const parts = response.candidates?.[0]?.content?.parts ?? [];
-        const text = parts.map((p: any) => p.text || "").join("");
+        const text = parts.map((p: any) => (p.thought ? "" : p.text || "")).join("");
 
         const toolCalls = parts
             .filter((p: any) => p.functionCall)
             .map((p: any) => ({ name: p.functionCall.name, args: p.functionCall.args ?? {} }));
 
-        return { text, toolCalls };
+        return { text, toolCalls, raw: { model, items: parts } };
     }
 }

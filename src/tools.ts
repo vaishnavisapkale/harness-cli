@@ -133,7 +133,8 @@ const toolRegistry = {
         const count = content.split(old_str).length - 1;
         if (count == 0) return `Error: old_str not found in ${path}`;
         if (count > 1) return `Error: old_str appears ${count} times in ${path}. Make it unique.`;
-        writeFileSync(full, content.replace(old_str, new_str));
+        // Function form: a plain string would expand $ patterns like $$ and $& in new_str.
+        writeFileSync(full, content.replace(old_str, () => new_str));
         return `Edited ${path}`;
     },
 
