@@ -55,6 +55,9 @@ function App() {
   const history = useRef<NeutralMessage[]>([]);
   const [approvalCommand, setApprovalCommand] = useState<string | null>(null);
 
+  const [question, setQuestion] = useState<{ text: string; resolve: (answer: string) => void } | null>(null);
+  const [answer, setAnswer] = useState("");
+
   const [needsKey, setNeedsKey] = useState(!hasKey());
   const [keyInput, setKeyInput] = useState("");
   const [keyError, setKeyError] = useState("");
@@ -69,6 +72,22 @@ function App() {
     if (input.toLowerCase() === "y") { approve(); setApprovalCommand(null); }
     if (input.toLowerCase() === "n") { deny(); setApprovalCommand(null); }
   });
+
+  // Called by the agent: stays pending until the user submits an answer.
+  const askUser = (text: string) =>
+    new Promise<string>((resolve) => {
+      setAnswer("");
+      setQuestion({ text, resolve });
+    });
+
+  const submitAnswer = (value: string) => {
+    const reply = value.trim();
+    if (!question || !reply) return;
+    add({ kind: "system", text: `? ${question.text}` });
+    add({ kind: "user", text: reply });
+    setQuestion(null);
+    question.resolve(reply);
+  };
 
   const saveKey = (value: string) => {
     const key = value.trim();
@@ -151,7 +170,7 @@ function App() {
         }
         if (e.type === "text") add({ kind: "text", text: e.text });
         if (e.type === "done") add({ kind: "done", text: e.text });
-      }, history.current);
+      }, history.current, askUser);
     } catch (err: any) {
       const msg = String(err?.message ?? err);
       if (/401|403|unauthenticated|API_KEY_INVALID|permission.?denied|api[_. ]?key/i.test(msg)) {
@@ -210,6 +229,15 @@ function App() {
           <Text color="yellow" bold>Approval required</Text>
           <Text>{approvalCommand}</Text>
           <Text dimColor>Press Y to approve, N to deny.</Text>
+        </Box>
+      ) : question ? (
+        <Box borderStyle="round" borderColor="cyan" flexDirection="column" padding={1} marginTop={1}>
+          <Text color="cyan" bold>The agent has a question</Text>
+          <Text>{question.text}</Text>
+          <Box marginTop={1}>
+            <Text color="cyan">❯ </Text>
+            <TextInput value={answer} onChange={setAnswer} onSubmit={submitAnswer} />
+          </Box>
         </Box>
       ) : running ? (
         <Box flexDirection="column">

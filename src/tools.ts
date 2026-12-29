@@ -94,8 +94,8 @@ export const tools = [
                 },
             },
             {
-                name: "ask_questions",
-                description:"ask the user a clearifying question. use BEFORE starting if the requirement is unclear",
+                name: "ask_question",
+                description: "Ask the user a clarifying question and wait for their answer. Use BEFORE starting if the requirement is unclear.",
                 parameters:{
                     type: Type.OBJECT,
                     properties:{question: {type: Type.STRING}},
@@ -156,9 +156,9 @@ const toolRegistry = {
         const out = (r.stdout || "") + (r.stderr ? `\n[stderr]\n${r.stderr}` : "");
         return `exit_code: ${r.status}\n${out}`.slice(0, MAX_OUTPUT);
     },
-    ask_question:({question}:{question:string})=>{
-        return `Question for user: ${question}`;
-    },
+    // Only reached when no user is present (headless); agent.ts handles the interactive case.
+    ask_question: (_args: { question: string }) =>
+        "No user is available to answer. Make a reasonable assumption, state it in your final summary, and continue.",
    create_todos:({tasks}:{tasks:string[]})=>{
     return `created todos: ${tasks.join(", ")}`;
    }

@@ -69,7 +69,8 @@ Be thorough, precise, and decisive. Keep going until the task is truly done.`;
 export async function runAgent(
     prompt: string,
     onEvent: (e: AgentEvent) => void = () => { },
-    history: NeutralMessage[] = []
+    history: NeutralMessage[] = [],
+    askUser?: (question: string) => Promise<string>, // omit when no user is present (headless)
 ) {
     const { provider, apiKey, model } = resolveSession();
     const llm = getProvider(provider);
@@ -126,7 +127,9 @@ export async function runAgent(
                 }
             }
 
-            const result = await runTool(call.name, call.args);
+            const result = askUser && call.name === "ask_question"
+                ? `User answered: ${await askUser(String(call.args?.question ?? ""))}`
+                : await runTool(call.name, call.args);
             onEvent({ type: "tool_result", name: call.name, result });
             history.push({ role: "tool", toolName: call.name, toolResult: result });
         }
