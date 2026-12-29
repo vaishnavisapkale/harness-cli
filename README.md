@@ -7,7 +7,7 @@
 <p align="left">
   <a href="https://www.npmjs.com/package/harness-terminal"><img alt="npm" src="https://img.shields.io/npm/v/harness-terminal?color=b65cff&label=npm"></a>
   <a href="https://github.com/vaishnavisapkale/harness-cli/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-5cc8ff"></a>
-  <img alt="node" src="https://img.shields.io/badge/node-%3E%3D18-5fe39b">
+  <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22.12-5fe39b">
 </p>
 
 🌐 **[Live site](https://vaishnavisapkale.github.io/harness-cli/)** · 📦 **[npm](https://www.npmjs.com/package/harness-terminal)**
