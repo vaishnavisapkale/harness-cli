@@ -94,6 +94,31 @@ export const tools = [
                 },
             },
             {
+                name: "grep",
+                description:
+                    "Search file contents with an extended regular expression. Returns matching lines as path:line:text. Skips binary files, .env files, .git, node_modules and build folders.",
+                parameters: {
+                    type: Type.OBJECT,
+                    properties: {
+                        pattern: { type: Type.STRING, description: "extended regular expression, e.g. 'function \\w+Tool'" },
+                        path: { type: Type.STRING, description: "file or directory to search; defaults to the whole project" },
+                        include: { type: Type.STRING, description: "only search file names matching this glob, e.g. '*.ts'" },
+                        ignore_case: { type: Type.BOOLEAN },
+                    },
+                    required: ["pattern"],
+                },
+            },
+            {
+                name: "web_search",
+                description:
+                    "Search the web and get a short answer with source links. Use for current information, library docs, or unfamiliar errors.",
+                parameters: {
+                    type: Type.OBJECT,
+                    properties: { query: { type: Type.STRING } },
+                    required: ["query"],
+                },
+            },
+            {
                 name: "ask_question",
                 description: "Ask the user a clarifying question and wait for their answer. Use BEFORE starting if the requirement is unclear.",
                 parameters:{
@@ -116,6 +141,14 @@ export const tools = [
 ];
 
 const MAX_OUTPUT = 30000;
+const MAX_MATCHES = 200;
+const MAX_LINE = 300;
+const GREP_SKIP = [
+    ...[".git", "node_modules", "dist", "build", ".next", "coverage"].map((d) => `--exclude-dir=${d}`),
+    // Keep a broad search from sending secrets to the model.
+    "--exclude=.env",
+    "--exclude=.env.*",
+];
 
 const toolRegistry = {
     read_file: ({ path }: { path: string }) =>
@@ -157,6 +190,25 @@ const toolRegistry = {
         const out = (r.stdout || "") + (r.stderr ? `\n[stderr]\n${r.stderr}` : "");
         return `exit_code: ${r.status}\n${out}`.slice(0, MAX_OUTPUT);
     },
+    grep: ({ pattern, path, include, ignore_case }: { pattern: string; path?: string; include?: string; ignore_case?: boolean }) => {
+        const target = relative(process.cwd(), resolveSafe(path || ".")) || ".";
+        // An argument list, not a shell string, so the pattern can't run commands.
+        const r = spawnSync("grep", [
+            "-rnIE",
+            ...(ignore_case ? ["-i"] : []),
+            ...GREP_SKIP,
+            ...(include ? [`--include=${include}`] : []),
+            "-e", pattern, "--", target,
+        ], { encoding: "utf-8", timeout: 30_000, maxBuffer: 50 * 1024 * 1024 });
+        if (r.error) return `Error: ${r.error.message}`;
+        if (!r.stdout) return r.status === 1 ? "No matches found." : `Error: ${r.stderr.trim()}`;
+
+        const lines = r.stdout.trimEnd().split("\n");
+        const shown = lines.slice(0, MAX_MATCHES).map((l) => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "…" : l));
+        if (lines.length > MAX_MATCHES) shown.push(`[${lines.length - MAX_MATCHES} more matches not shown; narrow the search]`);
+        return shown.join("\n").slice(0, MAX_OUTPUT);
+    },
+
     // Only reached when no user is present (headless); agent.ts handles the interactive case.
     ask_question: (_args: { question: string }) =>
         "No user is available to answer. Make a reasonable assumption, state it in your final summary, and continue.",

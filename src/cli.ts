@@ -8,9 +8,11 @@ program
   .name('harness')
   .description('Coding agent cli')
   .version('0.1.0')
-  .action(async () => {          
-    await import("./tui");  
-    })
+  .option('-c, --continue', "reopen this folder's latest chat")
+  .action(async (options) => {
+    const { startTui } = await import("./tui");
+    startTui({ continueLast: !!options.continue });
+  })
   .addCommand(modelsCommand)
   .addCommand(agentCommand)
   .addCommand(providerCommand);

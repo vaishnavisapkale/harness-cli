@@ -3,8 +3,7 @@ import { Box, Text, useInput } from "ink";
 
 export type SelectItem = { label: string; value: string };
 
-// Replaces ink-select-input, whose highlight gets stuck on the second item with ink 7:
-// its key handler keeps reading old state. The ref always holds the current position.
+// The ref holds the current position, so quick key presses never act on an old one.
 export function SelectList({ items, onSelect }: { items: SelectItem[]; onSelect: (item: SelectItem) => void }) {
   const index = useRef(0);
   const [selected, setSelected] = useState(0);

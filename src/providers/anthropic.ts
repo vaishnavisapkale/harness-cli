@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { Provider, GenerateInput, GenerateResult, NeutralMessage } from "./types";
+import { Provider, GenerateInput, GenerateResult, NeutralMessage, SearchInput, SearchResult } from "./types";
 import { toJsonSchema } from "./schema";
 
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -99,5 +99,33 @@ export const anthropicProvider: Provider = {
                 // Truncated responses can contain incomplete tool calls, so never run them.
                 throw new Error(`Claude's response stopped early (${response.stop_reason}). Try a smaller task.`);
         }
+    },
+    async search({ model, apiKey, query }: SearchInput): Promise<SearchResult> {
+        const client = new Anthropic({ apiKey, authToken: null, maxRetries: 4 });
+        const messages: Anthropic.MessageParam[] = [{ role: "user", content: query }];
+        const result: SearchResult = { text: "", sources: [] };
+
+        // A long search can pause; sending the reply back unchanged resumes it.
+        for (let turn = 0; turn < 4; turn++) {
+            const response = await client.messages
+                .stream({
+                    model,
+                    max_tokens: 16_000,
+                    messages,
+                    tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 5, allowed_callers: ["direct"] }],
+                })
+                .finalMessage();
+
+            for (const block of response.content) {
+                if (block.type !== "text") continue;
+                result.text += block.text;
+                for (const c of block.citations ?? []) {
+                    if (c.type === "web_search_result_location") result.sources.push({ title: c.title ?? "", url: c.url });
+                }
+            }
+            if (response.stop_reason !== "pause_turn") break;
+            messages.push({ role: "assistant", content: response.content });
+        }
+        return result;
     },
 };

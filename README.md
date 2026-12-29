@@ -74,11 +74,22 @@ Inside the session you can use these commands:
 | `/login` | Choose a provider and set its API key |
 | `/logout` | Remove your stored API key |
 | `/model` | Switch model or provider (any provider with a key) |
-| `/clear` | Clear the screen |
+| `/resume` | Reopen a saved chat from this folder |
+| `/clear` | Start a new chat (the old one stays saved) |
 | `/help` | Show available commands |
 | `/exit` | Quit |
 
 Anything else you type is treated as a task for the agent.
+
+### Saved chats
+
+Chats save themselves as you work. Reopen the latest one from the same folder with:
+
+```bash
+harness --continue
+```
+
+They are stored as JSON files in `~/.harness/sessions/`, readable only by you. They can contain code and command output; delete that folder to remove them all.
 
 ### Headless (one-shot)
 
@@ -103,6 +114,8 @@ harness runs an **agent loop**: it sends your task to the model along with a set
 | `file_exists` | Check whether a path exists |
 | `edit_file` | Make a precise, unique-match edit |
 | `write_file` | Create or overwrite a file |
+| `grep` | Search file contents with a regular expression |
+| `web_search` | Search the web through your provider's built-in search (it may bill per search) |
 | `bash` | Run a shell command |
 
 **Safety:** every potentially destructive shell command (`rm`, `git reset --hard`, `chmod -R`, and more) is caught and held at an approval gate — it only runs after you press `Y`. Deny it and the agent moves on without retrying.

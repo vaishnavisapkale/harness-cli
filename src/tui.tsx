@@ -7,6 +7,7 @@ import TextInput from "ink-text-input";
 import { SelectList } from "./select-list";
 import { runAgent } from "./agent/agent";
 import type { NeutralMessage } from "./providers/types";
+import { ChatSession, listSessions, newSession, saveSession } from "./sessions";
 import { approve, deny } from "./agent/approval";
 import { load_config, save_config } from "./config/config";
 import { PROVIDERS, activeProvider, availableProviders, resolveSession } from "./agent/resolve";
@@ -63,12 +64,30 @@ function Banner() {
   );
 }
 
-function App() {
+// Rebuilds the visible chat from a saved one.
+function toLines(messages: NeutralMessage[]): Line[] {
+  return messages.flatMap((m): Line[] => {
+    if (m.role === "user") return [{ kind: "user", text: m.text ?? "" }];
+    if (m.role === "tool") {
+      const failed = String(m.toolResult ?? "").startsWith("Error");
+      return [{ kind: failed ? "tool_error" : "tool_result", text: m.toolName ?? "tool" }];
+    }
+    const calls = (m.toolCalls ?? []).map((c): Line => ({ kind: "tool_call", text: c.name }));
+    return [...(m.text ? [{ kind: calls.length ? "text" : "done", text: m.text } as Line] : []), ...calls];
+  });
+}
+
+function App({ continueLast }: { continueLast: boolean }) {
   const { exit } = useApp();
   const [query, setQuery] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [previous] = useState(() => (continueLast ? listSessions(1)[0] : undefined));
+  const [lines, setLines] = useState<Line[]>(() =>
+    previous ? toLines(previous.messages)
+      : continueLast ? [{ kind: "system", text: "No earlier chat in this folder. Starting a new one." }] : []);
   const [running, setRunning] = useState(false);
-  const history = useRef<NeutralMessage[]>([]);
+  const session = useRef<ChatSession>(previous ?? newSession());
+  const saveFailed = useRef(false);
+  const [resumable, setResumable] = useState<ChatSession[] | null>(null);
   const [approvalCommand, setApprovalCommand] = useState<string | null>(null);
 
   const [question, setQuestion] = useState<{ text: string; resolve: (answer: string) => void } | null>(null);
@@ -84,7 +103,25 @@ function App() {
 
   const add = (line: Line) => setLines((p) => [...p, line]);
 
-  useInput((input) => {
+  const save = () => {
+    try {
+      saveSession(session.current);
+    } catch (err: any) {
+      if (!saveFailed.current) add({ kind: "system", text: `This chat can't be saved: ${err?.message ?? err}` });
+      saveFailed.current = true;
+    }
+  };
+
+  const onResume = (id: string) => {
+    const chosen = resumable?.find((s) => s.id === id);
+    setResumable(null);
+    if (!chosen) return;
+    session.current = chosen;
+    setLines(toLines(chosen.messages));
+  };
+
+  useInput((input, key) => {
+    if (key.escape) setResumable(null);
     if (!approvalCommand) return;
     if (input.toLowerCase() === "y") { approve(); setApprovalCommand(null); }
     if (input.toLowerCase() === "n") { deny(); setApprovalCommand(null); }
@@ -143,9 +180,14 @@ function App() {
 
     if (prompt.startsWith("/")) {
       const cmd = prompt.slice(1).split(" ")[0];
-      if (cmd === "clear") { setLines([]); history.current = []; }
+      if (cmd === "clear") { setLines([]); session.current = newSession(); }
+      else if (cmd === "resume") {
+        const chats = listSessions().filter((s) => s.id !== session.current.id);
+        if (chats.length) setResumable(chats);
+        else add({ kind: "system", text: "No other saved chats in this folder." });
+      }
       else if (cmd === "exit" || cmd === "quit") exit();
-      else if (cmd === "help") add({ kind: "system", text: "/login  set API key   ·   /logout  remove key   ·   /model  switch model   ·   /clear  clear screen   ·   /exit  quit. Anything else = a task for the agent." });
+      else if (cmd === "help") add({ kind: "system", text: "/login  set API key   ·   /logout  remove key   ·   /model  switch model   ·   /resume  reopen a saved chat   ·   /clear  start a new chat   ·   /exit  quit. Anything else = a task for the agent." });
       else if (cmd === "login") { setNeedsKey(true); setLoginProvider(null); setKeyInput(""); setKeyError(""); }
       else if (cmd === "logout") {
         try {
@@ -153,7 +195,7 @@ function App() {
           const p = activeProvider();
           if (p && cfg.providers?.[p]) { delete cfg.providers[p].apiKey; save_config(cfg); }
         } catch { /* ignore */ }
-        history.current = [];
+        session.current = newSession();
         setLines([]);
         setKeyInput("");
         setLoginProvider(null);
@@ -176,6 +218,7 @@ function App() {
     try {
       await runAgent(prompt, (e) => {
         if (e.type === "approval_request") setApprovalCommand(e.command);
+        if (e.type === "tool_call" || e.type === "tool_result") save();
         if (e.type === "tool_call") add({ kind: "tool_call", text: e.name });
         if (e.type === "tool_result") {
           const failed = typeof e.result === "string" && e.result.startsWith("Error");
@@ -183,7 +226,7 @@ function App() {
         }
         if (e.type === "text") add({ kind: "text", text: e.text });
         if (e.type === "done") add({ kind: "done", text: e.text });
-      }, history.current, askUser);
+      }, session.current.messages, askUser);
     } catch (err: any) {
       const msg = String(err?.message ?? err);
       if (/401|403|unauthenticated|API_KEY_INVALID|permission.?denied|api[_. ]?key/i.test(msg)) {
@@ -192,6 +235,7 @@ function App() {
         add({ kind: "done", text: `Error: ${msg}` });
       }
     } finally {
+      save();
       setRunning(false);
     }
   };
@@ -228,7 +272,7 @@ function App() {
       <Box marginTop={1}><Text dimColor>{sessionLabel()}</Text></Box>
       <Box marginBottom={1}>
         <Text dimColor>Type a task to begin.  Commands: </Text>
-        <Text color="cyan">/login  /logout  /model  /clear  /help  /exit</Text>
+        <Text color="cyan">/login  /logout  /model  /resume  /clear  /help  /exit</Text>
       </Box>
 
       {lines.map((l, i) => {
@@ -242,7 +286,15 @@ function App() {
         return null;
       })}
 
-      {selectingModel ? (
+      {resumable ? (
+        <Box flexDirection="column" marginTop={1}>
+          <Text color="cyan">Reopen a chat (use ↑↓ and Enter, Esc to cancel):</Text>
+          <SelectList
+            items={resumable.map((s) => ({ value: s.id, label: `${s.title || "Untitled"}  (${new Date(s.updatedAt).toLocaleString()})` }))}
+            onSelect={(item) => onResume(item.value)}
+          />
+        </Box>
+      ) : selectingModel ? (
         <Box flexDirection="column" marginTop={1}>
           <Text color="cyan">Select a model (use ↑↓ and Enter):</Text>
           <SelectList items={modelItems} onSelect={onModelSelect} />
@@ -277,4 +329,7 @@ function App() {
   );
 }
 
-render(<App />);
+export function startTui({ continueLast = false } = {}) {
+  render(<App continueLast={continueLast} />);
+}
+

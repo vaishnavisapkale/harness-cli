@@ -1,5 +1,5 @@
 import { Content, GoogleGenAI, Part } from "@google/genai";
-import { Provider, GenerateInput, GenerateResult, NeutralMessage } from "./types";
+import { Provider, GenerateInput, GenerateResult, NeutralMessage, SearchInput, SearchResult } from "./types";
 
 
 async function withRetry<T>(fn: () => Promise<T>, tries = 5): Promise<T> {
@@ -97,5 +97,18 @@ export const geminiProvider: Provider = {
             .map((p: any) => ({ name: p.functionCall.name, args: p.functionCall.args ?? {} }));
 
         return { text, toolCalls, raw: { model, items: parts } };
-    }
+    },
+
+    async search({ model, apiKey, query }: SearchInput): Promise<SearchResult> {
+        const client = new GoogleGenAI({ apiKey });
+        const response = await withRetry(() =>
+            client.models.generateContent({ model, contents: query, config: { tools: [{ googleSearch: {} }] } })
+        );
+        const candidate = response.candidates?.[0];
+        return {
+            text: (candidate?.content?.parts ?? []).map((p) => (p.thought ? "" : p.text ?? "")).join(""),
+            sources: (candidate?.groundingMetadata?.groundingChunks ?? [])
+                .flatMap((c) => (c.web?.uri ? [{ title: c.web.title ?? "", url: c.web.uri }] : [])),
+        };
+    },
 }

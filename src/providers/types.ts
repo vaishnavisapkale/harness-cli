@@ -34,6 +34,19 @@ export interface GenerateResult{
     raw?: RawTurn;
 }
 
+export interface SearchInput{
+    model: string;
+    apiKey: string;
+    query: string;
+}
+
+export interface SearchResult{
+    text: string;
+    sources: { title: string; url: string }[];
+}
+
 export interface Provider{
   generate(input: GenerateInput): Promise<GenerateResult>
+  // Uses the provider's built-in web search, in a request separate from the chat.
+  search(input: SearchInput): Promise<SearchResult>
 }

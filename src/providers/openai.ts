@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { toResponseInputItems } from "openai/lib/responses/ResponseInputItems";
-import { Provider, GenerateInput, GenerateResult, NeutralMessage } from "./types";
+import { Provider, GenerateInput, GenerateResult, NeutralMessage, SearchInput, SearchResult } from "./types";
 import { toJsonSchema } from "./schema";
 
 type InputItem = OpenAI.Responses.ResponseInputItem;
@@ -61,5 +61,25 @@ export const openaiProvider: Provider = {
             }
         }
         return { text, toolCalls, raw: { model, items: response.output } };
+    },
+
+    async search({ model, apiKey, query }: SearchInput): Promise<SearchResult> {
+        const client = new OpenAI({ apiKey, maxRetries: 4 });
+        const response = await client.responses
+            .stream({ model, input: query, store: false, tools: [{ type: "web_search" }] })
+            .finalResponse();
+
+        const result: SearchResult = { text: "", sources: [] };
+        for (const item of response.output) {
+            if (item.type !== "message") continue;
+            for (const part of item.content) {
+                if (part.type !== "output_text") continue;
+                result.text += part.text;
+                for (const a of part.annotations) {
+                    if (a.type === "url_citation") result.sources.push({ title: a.title, url: a.url });
+                }
+            }
+        }
+        return result;
     },
 };
