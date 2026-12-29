@@ -1,6 +1,6 @@
 {
   "name": "harness-terminal",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Terminal AI coding agent — reads, writes, edits files and runs commands to finish coding tasks, with safety approvals. Bring your own API key.",
   "type": "module",
   "bin": {
