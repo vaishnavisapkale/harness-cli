@@ -8,9 +8,6 @@ export interface Session {
 }
 
 export function resolveSession(flagModel?: string): Session {
-    // for a sandbox / terminal-bench container where no login exists
-    // Set GEMINI_API_KEY (and optionally HARNESS_MODEL, HARNESS_PROVIDER) and it works
-    // without touching ~/.config. This bypasses the login flow entirely.
     const envProvider = process.env.HARNESS_PROVIDER ?? "gemini";
     const envKey = process.env.GEMINI_API_KEY ?? process.env.HARNESS_API_KEY;
     if (envKey) {

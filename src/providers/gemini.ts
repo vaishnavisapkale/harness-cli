@@ -3,6 +3,22 @@ import { Provider, GenerateInput, GenerateResult, NeutralMessage } from "./types
 
 
 async function withRetry<T>(fn: () => Promise<T>, tries = 5): Promise<T> {
+    let lastErr:any;
+    for(let i = 0; i< tries; i++){
+        try{
+            return await fn();
+        }catch(e: any){
+       const info = `${e?.status ?? ""} ${e?.code ?? ""} ${e?.message??e}`;
+       const retriable =   /\b(429|500|503)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|overloaded|high demand/i.test(info);
+       if(!retriable || i === tries-1) throw e;
+       lastErr = e;
+       const wait = 1000 * 2 ** i;
+       await new Promise((r)=> setTimeout(r,wait));
+        }
+    }
+    throw lastErr;
+}
+async function withRetryy<T>(fn: () => Promise<T>, tries = 5): Promise<T> {
     let lastErr: any;
     for (let i = 0; i < tries; i++) {
         try {

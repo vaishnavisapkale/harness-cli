@@ -114,7 +114,7 @@ export async function runAgent(
         for (const call of toolCalls) {
             onEvent({ type: "tool_call", name: call.name, args: call.args });
 
-            // --- permission gate for destructive commands ---
+            // permission gate for destructive commands 
             if (!SKIP_APPROVAL && call.name === "bash" && isDangerousCommand(call.args?.command ?? "")) {
                 onEvent({ type: "approval_request", command: call.args.command });
                 const approved = await requestApproval(); // PAUSES here until user presses Y/N
